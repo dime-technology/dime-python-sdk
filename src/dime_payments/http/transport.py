@@ -11,7 +11,7 @@ from .error_handler import ErrorHandler
 if TYPE_CHECKING:
     from ..config import Config
 
-SDK_VERSION = '1.8.0'
+SDK_VERSION = '1.9.0'
 
 
 class Transport:

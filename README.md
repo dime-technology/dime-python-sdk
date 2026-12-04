@@ -128,6 +128,25 @@ dime.transactions.void('000010', 'CC', 123456)
 txn = dime.transactions.show('000010', {'transaction_info_id': 123456})
 ```
 
+#### Where a gift went, and what it cost
+
+```python
+txn.items                        # one DesignationPart per fund: .item (id, name), .amount
+txn.item.name if txn.item else None   # the fund, when the gift went to exactly one
+txn.campaign                     # the campaign it came through, or None
+txn.parent_transaction_number    # on a refund or return, the gift it reverses
+
+# None until the nightly settlement prices the transaction:
+txn.discount_fee
+txn.per_trans_fee
+txn.net_amount                   # what reached the merchant
+txn.gross_amount                 # the same as amount
+txn.cover_processing_amount      # the part of gross the payer added to cover the fee
+```
+
+Refunds, returns, their fees and chargebacks name no fund or campaign: read them through the gift.
+Each part's `amount` leaves out any fee the payer covered, so the parts add up to the gift.
+
 #### Authorize now, capture later
 
 `authorize()` holds the amount on the card without moving money. Pass its `transaction_number` to
