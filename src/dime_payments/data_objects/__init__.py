@@ -32,12 +32,15 @@ from .subscription_item import SubscriptionItem
 from .subscription_payment_method import SubscriptionPaymentMethod
 from .subscription_plan import SubscriptionPlan
 from .tokenize_result import TokenizeResult
+from .designation import Designation, DesignationPart
 from .transaction import Transaction
 from .transaction_address import TransactionAddress
 
 __all__ = [
     'Transaction',
     'TransactionAddress',
+    'Designation',
+    'DesignationPart',
     'Customer',
     'PaymentMethod',
     'Merchant',

@@ -225,3 +225,73 @@ def test_capture_refusal_surfaces_api_message():
         client.transactions.capture('000010', '1234567890')
     assert str(exc_info.value) == 'Transaction is not an open authorization.'
     assert not isinstance(exc_info.value, CaptureException)
+
+
+def test_reads_where_a_gift_went_and_what_it_cost():
+    client, _ = fake_client([{'status': 200, 'body': {'data': {
+        **TXN_BODY,
+        'transaction_info_id': '912345678',
+        'amount': '103.3000',
+        'item': None,
+        'items': [
+            {'item': {'id': 12, 'name': 'Building Fund'}, 'amount': '60.00'},
+            {'item': {'id': 14, 'name': 'Missions'}, 'amount': '40.00'},
+        ],
+        'campaign': {'id': 3, 'name': 'Spring Appeal'},
+        'recurring_payment_id': 881,
+        'parent_transaction_number': None,
+        'gross_amount': '103.3000',
+        'discount_fee': '3.2000',
+        'per_trans_fee': '0.1000',
+        'net_amount': '100.0000',
+        'cover_processing_amount': '3.3000',
+    }}}])
+
+    txn = client.transactions.show('000010', {'transaction_info_id': 912345678})
+
+    assert txn.item is None
+    assert len(txn.items) == 2
+    assert txn.items[0].item.name == 'Building Fund'
+    assert txn.items[1].item.id == 14
+    assert txn.items[1].amount == '40.00'
+    assert txn.campaign.name == 'Spring Appeal'
+    assert txn.recurring_payment_id == 881
+    assert txn.gross_amount == '103.3000'
+    assert txn.discount_fee == '3.2000'
+    assert txn.per_trans_fee == '0.1000'
+    assert txn.net_amount == '100.0000'
+    assert txn.cover_processing_amount == '3.3000'
+
+
+def test_reads_a_refund_through_the_gift_it_reverses():
+    client, _ = fake_client([{'status': 200, 'body': {'data': {
+        **TXN_BODY,
+        'pending': True,
+        'item': None,
+        'items': [],
+        'campaign': None,
+        'parent_transaction_number': '1078398375',
+        'gross_amount': '25.0000',
+        'discount_fee': None,
+        'net_amount': None,
+    }}}])
+
+    refund = client.transactions.show('000010', {'transaction_info_id': 1})
+
+    assert refund.item is None
+    assert refund.items == []
+    assert refund.campaign is None
+    assert refund.parent_transaction_number == '1078398375'
+    assert refund.discount_fee is None
+    assert refund.net_amount is None
+
+
+def test_defaults_the_newer_fields_when_a_server_does_not_send_them():
+    client, _ = fake_client([txn_response()])
+
+    txn = client.transactions.show('000010', {'transaction_info_id': 1})
+
+    assert txn.items == []
+    assert txn.item is None
+    assert txn.recurring_payment_id is None
+    assert txn.gross_amount is None
