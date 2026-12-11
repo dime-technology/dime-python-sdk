@@ -4,7 +4,7 @@ from .server_exception import ServerException
 
 class ProcessorNoAnswerException(ServerException, ApiException):
     """
-    HTTP 504 (timed out) or 502 with ``code`` ``processor_no_answer``: the
+    HTTP 504 (timed out) or 502 with ``error_code`` ``processor_no_answer``: the
     request reached the payment processor, but no answer came back.
 
     The payment MAY have gone through. Check the transaction (for example with

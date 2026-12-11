@@ -108,7 +108,7 @@ class Transport:
             outage = ErrorHandler.response_processor_outage(response)
             if outage == ErrorHandler.PROCESSOR_UNREACHABLE:
                 if processor_attempt < self._config.max_processor_retries:
-                    self._do_sleep(self._processor_retry_delay(response))
+                    self._do_sleep(self._processor_retry_delay(processor_attempt, response))
                     processor_attempt += 1
                     continue
             elif outage is None and (
@@ -147,11 +147,14 @@ class Transport:
                 pass
         return min(self._config.retry_base_delay * (2 ** attempt), 30.0)
 
-    def _processor_retry_delay(self, response: Any) -> float:
-        """The API's Retry-After, capped at PROCESSOR_RETRY_MAX_DELAY (the cap when absent)."""
+    def _processor_retry_delay(self, attempt: int, response: Any) -> float:
+        """
+        The API's Retry-After, or the usual exponential backoff when it sends
+        none; either way at most PROCESSOR_RETRY_MAX_DELAY.
+        """
         retry_after = ErrorHandler.retry_after(response)
         if retry_after is None:
-            return self.PROCESSOR_RETRY_MAX_DELAY
+            retry_after = self._config.retry_base_delay * (2 ** attempt)
         return min(max(retry_after, 0.0), self.PROCESSOR_RETRY_MAX_DELAY)
 
     def _do_sleep(self, seconds: float) -> None:

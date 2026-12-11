@@ -26,7 +26,7 @@ class Config:
 
         ``max_processor_retries`` (default 0, off) retries a 503
         ``processor_unreachable`` (the payment processor could not be reached
-        and nothing was sent), waiting the API's ``Retry-After`` (at most 60s)
+        and nothing was sent), waiting the API's ``Retry-After`` (or the usual backoff without one; at most 60s)
         and resending the same ``Idempotency-Key``. A 502/504
         ``processor_no_answer`` is never retried, whatever either setting says.
 

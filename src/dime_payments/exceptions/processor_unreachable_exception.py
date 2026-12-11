@@ -6,7 +6,7 @@ from .server_exception import ServerException
 
 class ProcessorUnreachableException(ServerException, ApiException):
     """
-    HTTP 503 with ``code`` ``processor_unreachable``: the payment processor
+    HTTP 503 with ``error_code`` ``processor_unreachable``: the payment processor
     could not be reached, and the request was never sent to it.
 
     Nothing was charged, refunded or voided, so it is safe to retry, with the

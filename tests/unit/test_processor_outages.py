@@ -72,7 +72,7 @@ def test_503_processor_unreachable_raises_processor_unreachable_exception():
     e = exc_info.value
     assert str(e) == UNREACHABLE_MESSAGE
     assert e.status_code == 503
-    assert e.get_code() == 'processor_unreachable'
+    assert e.get_error_code() == 'processor_unreachable'
     assert e.is_retryable() is True
     assert e.get_retry_after() == 60.0
 
@@ -92,7 +92,7 @@ def test_processor_no_answer_raises_processor_no_answer_exception(status):
     e = exc_info.value
     assert str(e) == NO_ANSWER_MESSAGE
     assert e.status_code == status
-    assert e.get_code() == 'processor_no_answer'
+    assert e.get_error_code() == 'processor_no_answer'
     assert e.is_retryable() is False
 
 
@@ -113,7 +113,7 @@ def test_outage_status_without_a_code_stays_a_plain_server_exception(status):
         charge(client)
     e = exc_info.value
     assert type(e) is ServerException
-    assert e.get_code() is None
+    assert e.get_error_code() is None
     assert e.is_retryable() is False
 
 
@@ -127,7 +127,7 @@ def test_code_on_the_wrong_status_stays_a_plain_server_exception(status, code):
     with pytest.raises(ServerException) as exc_info:
         charge(client)
     assert type(exc_info.value) is ServerException
-    assert exc_info.value.get_code() == code
+    assert exc_info.value.get_error_code() == code
 
 
 # Retries
@@ -160,10 +160,33 @@ def test_processor_retry_wait_is_capped_at_sixty_seconds():
     assert sleeps == [60.0]
 
 
-def test_processor_retry_waits_sixty_seconds_without_retry_after():
-    client, _, sleeps = outage_client([unreachable(None), TXN_RESPONSE], max_processor_retries=1)
+def test_processor_retry_falls_back_to_exponential_backoff_without_retry_after():
+    client, _, sleeps = outage_client(
+        [unreachable(None), unreachable(None), unreachable(None), TXN_RESPONSE], max_processor_retries=3,
+    )
     charge(client)
-    assert sleeps == [60.0]
+    assert sleeps == [0.5, 1.0, 2.0]
+
+
+def test_processor_retry_backoff_without_retry_after_is_capped_at_sixty_seconds():
+    sleeps: list[float] = []
+    session = MagicMock()
+    session.request.side_effect = [
+        make_mock_response(503, unreachable(None)['body']),
+        make_mock_response(503, unreachable(None)['body']),
+        make_mock_response(200, TXN_RESPONSE['body']),
+    ]
+    client = Client(Config(
+        token='test-token', session=session, sleep=sleeps.append, retry_base_delay=40.0, max_processor_retries=2,
+    ))
+    charge(client)
+    assert sleeps == [40.0, 60.0]
+
+
+def test_negative_retry_after_is_clamped_to_zero():
+    client, _, sleeps = outage_client([unreachable('-5'), TXN_RESPONSE], max_processor_retries=1)
+    charge(client)
+    assert sleeps == [0.0]
 
 
 def test_processor_retries_give_up_after_the_cap():
