@@ -9,6 +9,8 @@ from .exceptions import (
     IdempotencyException,
     NotFoundException,
     PermissionDeniedException,
+    ProcessorNoAnswerException,
+    ProcessorUnreachableException,
     RateLimitException,
     ServerException,
     ValidationException,
@@ -30,4 +32,6 @@ __all__ = [
     'IdempotencyException',
     'CaptureException',
     'ConnectionException',
+    'ProcessorUnreachableException',
+    'ProcessorNoAnswerException',
 ]
