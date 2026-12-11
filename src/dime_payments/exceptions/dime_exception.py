@@ -5,10 +5,10 @@ class DimeException(Exception):
     """
     The base of every SDK error.
 
-    ``code`` and ``retryable`` come from the API's ``data.code`` and
+    ``error_code`` and ``retryable`` come from the API's ``data.code`` and
     ``data.retryable`` when it sends them (for example ``processor_unreachable``
-    / ``True`` during a payment processor outage); ``code`` is ``None`` and
-    ``retryable`` is ``False`` when it does not, as older servers never do.
+    / ``True`` during a payment processor outage); ``error_code`` is ``None``
+    and ``retryable`` is ``False`` when it does not, as older servers never do.
     """
 
     def __init__(
@@ -23,7 +23,7 @@ class DimeException(Exception):
         data = self.response_body.get('data')
         data = data if isinstance(data, dict) else {}
         code = data.get('code')
-        self.code: str | None = code if isinstance(code, str) and code else None
+        self.error_code: str | None = code if isinstance(code, str) and code else None
         self.retryable: bool = data.get('retryable') is True
 
     def get_status_code(self) -> int | None:
@@ -32,8 +32,8 @@ class DimeException(Exception):
     def get_response_body(self) -> dict[str, Any]:
         return self.response_body
 
-    def get_code(self) -> str | None:
-        return self.code
+    def get_error_code(self) -> str | None:
+        return self.error_code
 
     def is_retryable(self) -> bool:
         return self.retryable

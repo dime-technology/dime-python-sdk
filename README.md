@@ -586,7 +586,7 @@ except DimeException as e:
 | `ConnectionException`        | No HTTP response (DNS, timeout, network error)               |
 | `ApiException`               | Any other non-2xx                                            |
 
-Every exception also carries `get_code()` and `is_retryable()`, read from the API's `data.code` and
+Every exception also carries `get_error_code()` and `is_retryable()`, read from the API's `data.code` and
 `data.retryable`; they are `None` and `False` when the API sends neither, as older servers don't.
 
 The exception message is the API's own where it sends one. The chargeback, document and
@@ -599,7 +599,7 @@ endpoints still answer `404` in that case — `transactions`, `deposits`, `recur
 When the payment processor is down, a charge, refund or void answers in one of two ways, and they
 need opposite handling:
 
-| Exception                       | HTTP      | `get_code()`            | What happened                                   |
+| Exception                       | HTTP      | `get_error_code()`      | What happened                                   |
 | ------------------------------- | --------- | ----------------------- | ----------------------------------------------- |
 | `ProcessorUnreachableException` | 503       | `processor_unreachable` | The processor could not be reached. Nothing was sent, so nothing was charged. Safe to retry, with the same `Idempotency-Key` too. `get_retry_after()` gives the wait in seconds. |
 | `ProcessorNoAnswerException`    | 504 / 502 | `processor_no_answer`   | The request reached the processor but no answer came back. It **may have gone through**: check the transaction before retrying. A retry with the same `Idempotency-Key` returns this same answer; a new key can charge twice. |
@@ -613,7 +613,8 @@ The SDK can retry the 503 for you. It is off by default; turn it on with `max_pr
 dime = Client(Config(token='your-api-token', max_processor_retries=2))
 ```
 
-Each retry waits the API's `Retry-After` (at most 60 seconds) and resends the same
+Each retry waits the API's `Retry-After` (or, without one, the usual exponential backoff from
+`retry_base_delay`), at most 60 seconds, and resends the same
 `Idempotency-Key`. With it on, a POST or PATCH you send without a key gets a generated one before the
 first attempt, so a retry can never charge twice. Once the retries run out, the
 `ProcessorUnreachableException` is raised. The 504/502 is **never** retried automatically, whatever
