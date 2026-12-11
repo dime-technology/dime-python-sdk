@@ -52,6 +52,7 @@ dime = Client(Config(
     timeout=30.0,       # seconds
     max_retries=2,      # retries 429 / 5xx / network errors with backoff
     retry_base_delay=0.5,
+    max_processor_retries=0,  # opt in to retrying a payment processor outage (see below)
 ))
 ```
 
@@ -59,7 +60,8 @@ The SDK sends `Authorization: Bearer <token>` and JSON headers on every request.
 failures (HTTP 429 and 5xx, network errors) are retried with exponential backoff, honoring the
 `Retry-After` header when present. Charges, authorizations, captures, refunds and voids carry an
 `Idempotency-Key`, so a retry of one the API already processed cannot move money twice (see
-[Idempotency keys](#idempotency-keys)).
+[Idempotency keys](#idempotency-keys)). A payment processor outage is handled on its own terms; see
+[Processor outages and retries](#processor-outages-and-retries).
 
 ## Resources
 
@@ -577,15 +579,60 @@ except DimeException as e:
 | `NotFoundException`          | HTTP 404                                                     |
 | `RateLimitException`         | HTTP 429 (carries `Retry-After`)                             |
 | `ServerException`            | HTTP 5xx                                                     |
+| `ProcessorUnreachableException` | HTTP 503 `processor_unreachable`: nothing sent, safe to retry |
+| `ProcessorNoAnswerException` | HTTP 502/504 `processor_no_answer`: it may have gone through |
 | `IdempotencyException`       | HTTP 409/422 refusing an `Idempotency-Key`                   |
 | `CaptureException`           | A refused capture; `error_code` says why                     |
 | `ConnectionException`        | No HTTP response (DNS, timeout, network error)               |
 | `ApiException`               | Any other non-2xx                                            |
 
+Every exception also carries `get_code()` and `is_retryable()`, read from the API's `data.code` and
+`data.retryable`; they are `None` and `False` when the API sends neither, as older servers don't.
+
 The exception message is the API's own where it sends one. The chargeback, document and
 subscription lists return an empty page when nothing matches rather than raising; the older
 endpoints still answer `404` in that case — `transactions`, `deposits`, `recurring_payments` and
 `addresses`.
+
+## Processor outages and retries
+
+When the payment processor is down, a charge, refund or void answers in one of two ways, and they
+need opposite handling:
+
+| Exception                       | HTTP      | `get_code()`            | What happened                                   |
+| ------------------------------- | --------- | ----------------------- | ----------------------------------------------- |
+| `ProcessorUnreachableException` | 503       | `processor_unreachable` | The processor could not be reached. Nothing was sent, so nothing was charged. Safe to retry, with the same `Idempotency-Key` too. `get_retry_after()` gives the wait in seconds. |
+| `ProcessorNoAnswerException`    | 504 / 502 | `processor_no_answer`   | The request reached the processor but no answer came back. It **may have gone through**: check the transaction before retrying. A retry with the same `Idempotency-Key` returns this same answer; a new key can charge twice. |
+
+Both are `ServerException`s (and `ApiException`s), so existing handlers still catch them. Servers
+older than these codes send a plain 5xx, which stays a `ServerException`.
+
+The SDK can retry the 503 for you. It is off by default; turn it on with `max_processor_retries`:
+
+```python
+dime = Client(Config(token='your-api-token', max_processor_retries=2))
+```
+
+Each retry waits the API's `Retry-After` (at most 60 seconds) and resends the same
+`Idempotency-Key`. With it on, a POST or PATCH you send without a key gets a generated one before the
+first attempt, so a retry can never charge twice. Once the retries run out, the
+`ProcessorUnreachableException` is raised. The 504/502 is **never** retried automatically, whatever
+`max_retries` or `max_processor_retries` say:
+
+```python
+from dime_payments import ProcessorNoAnswerException, ProcessorUnreachableException
+
+try:
+    txn = dime.transactions.charge_ach('000010', {...}, idempotency_key='order-1001-ach')
+except ProcessorUnreachableException as e:
+    # Nothing was sent: queue it to try again after e.get_retry_after() seconds.
+    ...
+except ProcessorNoAnswerException:
+    # It may have gone through: look it up before charging again.
+    ...
+```
+
+`max_retries` keeps covering 429s, other 5xx and network errors as before.
 
 ## Notes
 

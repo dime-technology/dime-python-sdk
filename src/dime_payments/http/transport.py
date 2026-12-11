@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+import uuid
 from typing import TYPE_CHECKING, Any
 
 import requests
@@ -11,10 +12,14 @@ from .error_handler import ErrorHandler
 if TYPE_CHECKING:
     from ..config import Config
 
-SDK_VERSION = '1.9.0'
+SDK_VERSION = '1.10.0'
 
 
 class Transport:
+    # The longest the SDK waits before retrying a processor outage, whatever
+    # the API's Retry-After says.
+    PROCESSOR_RETRY_MAX_DELAY = 60.0
+
     def __init__(self, config: Config) -> None:
         self._config = config
         if config._session is not None:
@@ -47,8 +52,23 @@ class Transport:
 
         ``headers`` are added to this request only, and are sent unchanged on
         every automatic retry of it.
+
+        A payment processor outage is retried apart from ``max_retries``: a 503
+        ``processor_unreachable`` (nothing was sent) up to
+        ``max_processor_retries`` times, off by default; a 502/504
+        ``processor_no_answer`` (it may have gone through) never. With processor
+        retries on, a POST or PATCH sent without an ``Idempotency-Key`` gets a
+        generated one, so every attempt carries the same key.
         """
         url = self._config.base_uri() + path.lstrip('/')
+
+        if (
+            self._config.max_processor_retries > 0
+            and method.upper() in ('POST', 'PATCH')
+            and not any(name.lower() == 'idempotency-key' for name in (headers or {}))
+        ):
+            headers = (headers or {}) | {'Idempotency-Key': str(uuid.uuid4())}
+
         params = {k: v for k, v in (query or {}).items() if v is not None} or None
 
         payload: dict[str, Any]
@@ -67,6 +87,7 @@ class Transport:
             payload['headers'] = payload.get('headers', {}) | headers
 
         attempt = 0
+        processor_attempt = 0
 
         while True:
             try:
@@ -84,7 +105,15 @@ class Transport:
                     continue
                 raise ConnectionException(f'Could not reach the Dime API: {exc}') from exc
 
-            if (response.status_code == 429 or response.status_code >= 500) and attempt < self._config.max_retries:
+            outage = ErrorHandler.response_processor_outage(response)
+            if outage == ErrorHandler.PROCESSOR_UNREACHABLE:
+                if processor_attempt < self._config.max_processor_retries:
+                    self._do_sleep(self._processor_retry_delay(response))
+                    processor_attempt += 1
+                    continue
+            elif outage is None and (
+                response.status_code == 429 or response.status_code >= 500
+            ) and attempt < self._config.max_retries:
                 self._do_sleep(self._retry_delay(attempt, response))
                 attempt += 1
                 continue
@@ -117,6 +146,13 @@ class Transport:
             except (ValueError, TypeError):
                 pass
         return min(self._config.retry_base_delay * (2 ** attempt), 30.0)
+
+    def _processor_retry_delay(self, response: Any) -> float:
+        """The API's Retry-After, capped at PROCESSOR_RETRY_MAX_DELAY (the cap when absent)."""
+        retry_after = ErrorHandler.retry_after(response)
+        if retry_after is None:
+            return self.PROCESSOR_RETRY_MAX_DELAY
+        return min(max(retry_after, 0.0), self.PROCESSOR_RETRY_MAX_DELAY)
 
     def _do_sleep(self, seconds: float) -> None:
         if self._config._sleep is not None:
