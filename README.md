@@ -72,7 +72,7 @@ returned as strings to avoid float rounding.
 | Property                        | Endpoints                                                             |
 | ------------------------------- | --------------------------------------------------------------------- |
 | `dime.transactions`             | charge_card, charge_card_token, charge_ach, authorize, capture, tokenize_card, refund, void, show, list |
-| `dime.customers`                | list, show, create, update, delete                                    |
+| `dime.customers`                | list, show, create, update, delete (remove from list), restore        |
 | `dime.payment_methods`          | list, show, create, update, delete                                    |
 | `dime.merchants`                | list, show, create, update, get_form_link, application_status         |
 | `dime.addresses`                | list, show, create, update, delete                                    |
@@ -268,6 +268,29 @@ address = dime.addresses.create('000010', customer.uuid, {
     'zip': '30301',
 })
 ```
+
+#### Removing and restoring a customer
+
+`delete` takes a customer off the merchant's list. The record stays, along with the merchant's
+addresses for them, so `restore` can put them back. Removing a customer cancels their recurring
+payments, subscriptions and recurring invoice schedules with the merchant, and a restore does not
+restart them.
+
+```python
+result = dime.customers.delete('000010', {'uuid': customer.uuid})
+result.was_on_your_list                # False if they had already been removed
+result.cancelled.recurring_payments    # how many the removal cancelled (cancelled is None on an older API)
+
+dime.customers.restore('000010', {'uuid': customer.uuid})  # needs customer:create
+
+customer.removed   # True while they are off the list; None against an older API
+
+# Only removed customers, or only the ones still on the list. Leave it out for both.
+page = dime.customers.list('000010', {'removed': True})
+```
+
+Creating a customer the merchant removed saves their details but does not put them back. The
+returned customer says so in `customer.warnings['removed']`; call `restore` to add them back.
 
 ### Recurring payments
 

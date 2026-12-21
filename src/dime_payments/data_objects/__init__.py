@@ -2,6 +2,7 @@ from .address import Address
 from .application_status import ApplicationStatus
 from .chargeback import Chargeback
 from .customer import Customer
+from .customer_removal_result import CustomerRemovalResult
 from .deposit import Deposit
 from .deposit_group import DepositGroup
 from .deposit_with_transactions import DepositWithTransactions
@@ -18,6 +19,7 @@ from .invoice_link import InvoiceLink
 from .invoice_payment import InvoicePayment
 from .line_item import LineItem
 from .merchant import Merchant
+from .cancelled_schedules import CancelledSchedules
 from .capture_result import CaptureResult
 from .message_result import MessageResult
 from .payment_method import PaymentMethod
@@ -55,6 +57,8 @@ __all__ = [
     'TokenizeResult',
     'MessageResult',
     'CaptureResult',
+    'CustomerRemovalResult',
+    'CancelledSchedules',
     'FormLink',
     'Invoice',
     'InvoiceCustomer',
