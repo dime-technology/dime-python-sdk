@@ -19,6 +19,10 @@ class Customer:
     (``removed``: the customer is one the merchant removed, and creating them
     again did not put them back), and its value says why. Empty when everything
     was saved.
+
+    ``external_id_one`` is the calling merchant's own ID for the customer, or
+    ``None`` when they have not given one. Another merchant's ID for the same
+    person is never returned.
     """
 
     uuid: str | None = None
@@ -35,6 +39,7 @@ class Customer:
     country: str | None = None
     removed: bool | None = None
     warnings: dict[str, str] = field(default_factory=dict)
+    external_id_one: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], warnings: dict[str, Any] | None = None) -> 'Customer':
@@ -60,4 +65,5 @@ class Customer:
                 for key, value in (warnings or {}).items()
                 if isinstance(value, (str, int, float, bool))
             },
+            external_id_one=arr_string(data, 'external_id_one'),
         )

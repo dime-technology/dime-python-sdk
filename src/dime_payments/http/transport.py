@@ -12,7 +12,7 @@ from .error_handler import ErrorHandler
 if TYPE_CHECKING:
     from ..config import Config
 
-SDK_VERSION = '1.11.0'
+SDK_VERSION = '1.12.0'
 
 
 class Transport:
