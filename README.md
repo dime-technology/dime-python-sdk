@@ -248,7 +248,12 @@ customer = dime.customers.create('000010', {
     'first_name': 'Jane',
     'last_name': 'Doe',
     'email': 'jane@example.com',
+    'external_id_one': 'CRM-4417',  # your own ID for her, optional
 })
+customer.external_id_one  # 'CRM-4417'
+
+# Change your ID for a customer, or pass None to clear it.
+dime.customers.update('000010', {'uuid': customer.uuid}, {'external_id_one': 'CRM-5001'})
 
 pm = dime.payment_methods.create('000010', {
     'uuid': customer.uuid,

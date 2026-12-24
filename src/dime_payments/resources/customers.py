@@ -29,6 +29,13 @@ class Customers(AbstractResource):
         ``warnings``, including ``removed`` when the customer is one the
         merchant took off their list: their details are saved, but they stay
         removed until :meth:`restore`.
+
+        ``external_id_one`` is your own system's ID for the customer, up to 100
+        characters. It belongs to your merchant account alone, and imports
+        match on it before email or phone. A create only fills it in when the
+        customer has none yet, so re-posting a customer never renumbers them;
+        use :meth:`update` to change it. An ID another of your customers already
+        holds is refused.
         """
         body = self._envelope({'sid': sid} | attributes)
         raw = self._transport.request('POST', 'customer/create', body)
@@ -36,7 +43,18 @@ class Customers(AbstractResource):
         return Customer.from_dict(raw.get('data') or {}, warnings if isinstance(warnings, dict) else None)
 
     def update(self, sid: str, filters: dict[str, Any], attributes: dict[str, Any]) -> Customer:
+        """
+        Update a customer located by exactly one of ``phone``, ``email`` or
+        ``uuid``.
+
+        ``external_id_one`` replaces your ID for the customer; pass ``None`` to
+        clear it. Unlike every other key, an explicit ``None``
+        ``external_id_one`` is sent rather than dropped. Leave the key out to
+        keep the ID as it is.
+        """
         body = self._envelope({'sid': sid} | attributes, filters)
+        if 'external_id_one' in attributes and attributes['external_id_one'] is None:
+            body['data']['external_id_one'] = None
         raw = self._transport.request('PATCH', 'customer/update', body)
         return Customer.from_dict(raw.get('data') or {})
 

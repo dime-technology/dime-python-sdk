@@ -135,3 +135,40 @@ def test_create_carries_the_warnings_including_a_removed_customer_not_put_back()
     assert removed.removed is True
     assert removed.warnings == {'removed': 'This customer is on your list as removed.'}
     assert fresh.warnings == {}
+
+
+def test_create_sends_your_own_customer_id_and_reads_it_back():
+    client, mock = fake_client([{'status': 200, 'body': {'data': CUSTOMER_BODY | {'external_id_one': 'CRM-4417'}}}])
+    customer = client.customers.create('000010', {
+        'first_name': 'Jane', 'last_name': 'Doe', 'email': 'jane@example.com', 'external_id_one': 'CRM-4417',
+    })
+    assert sent_body(mock)['data']['external_id_one'] == 'CRM-4417'
+    assert customer.external_id_one == 'CRM-4417'
+
+
+def test_reads_a_missing_or_null_customer_id_as_none():
+    client, _ = fake_client([customer_response(), {'status': 200, 'body': {'data': CUSTOMER_BODY | {'external_id_one': None}}}])
+    assert client.customers.show('000010', {'uuid': 'cust-uuid-1'}).external_id_one is None
+    assert client.customers.show('000010', {'uuid': 'cust-uuid-1'}).external_id_one is None
+
+
+def test_update_changes_your_customer_id():
+    client, mock = fake_client([{'status': 200, 'body': {'data': CUSTOMER_BODY | {'external_id_one': 'CRM-5001'}}}])
+    customer = client.customers.update('000010', {'uuid': 'cust-uuid-1'}, {'external_id_one': 'CRM-5001'})
+    assert sent_body(mock)['data']['external_id_one'] == 'CRM-5001'
+    assert customer.external_id_one == 'CRM-5001'
+
+
+def test_update_sends_an_explicit_none_to_clear_your_customer_id_rather_than_dropping_it():
+    client, mock = fake_client([customer_response()])
+    client.customers.update('000010', {'uuid': 'cust-uuid-1'}, {'first_name': 'Jane', 'city': None, 'external_id_one': None})
+    data = sent_body(mock)['data']
+    assert 'external_id_one' in data and data['external_id_one'] is None
+    # Every other None is still dropped.
+    assert 'city' not in data
+
+
+def test_update_leaves_your_customer_id_alone_when_not_mentioned():
+    client, mock = fake_client([customer_response()])
+    client.customers.update('000010', {'uuid': 'cust-uuid-1'}, {'first_name': 'Jane'})
+    assert 'external_id_one' not in sent_body(mock)['data']
